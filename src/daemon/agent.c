@@ -37,6 +37,18 @@ extern int unregister_sysORTable(oid *, size_t);
 #define scfg agent_scfg
 struct lldpd *agent_scfg;
 
+/* SNMP ifIndex for a hardware entry.  When built with VPP support, only
+ * VPP-managed interfaces (h_vpp_ifindex > 0) are exposed to SNMP, using
+ * sw_if_index + 1 as the ifIndex to match the VPP-backed IF-MIB.
+ * Non-VPP interfaces are skipped entirely — no split-brain indexing. */
+#ifdef USE_VPP
+#define SNMP_IFINDEX(hw) ((hw)->h_vpp_ifindex + 1)
+#define SNMP_SKIP_NON_VPP(hw) do { if ((hw)->h_vpp_ifindex <= 0) continue; } while(0)
+#else
+#define SNMP_IFINDEX(hw) ((hw)->h_ifindex)
+#define SNMP_SKIP_NON_VPP(hw) do {} while(0)
+#endif
+
 static uint8_t
 swap_bits(uint8_t n)
 {
@@ -143,7 +155,8 @@ header_portindexed_table(struct variable *vp, oid *name, size_t *length, int exa
 	if (!header_index_init(vp, name, length, exact, var_len, write_method))
 		return NULL;
 	TAILQ_FOREACH (hardware, &scfg->g_hardware, h_entries) {
-		oid index[1] = { hardware->h_ifindex };
+		SNMP_SKIP_NON_VPP(hardware);
+		oid index[1] = { SNMP_IFINDEX(hardware) };
 		if (header_index_add(index, 1, hardware)) return hardware;
 	}
 	return header_index_best();
@@ -161,9 +174,10 @@ header_pmedindexed_policy_table(struct variable *vp, oid *name, size_t *length,
 	if (!header_index_init(vp, name, length, exact, var_len, write_method))
 		return NULL;
 	TAILQ_FOREACH (hardware, &scfg->g_hardware, h_entries) {
+		SNMP_SKIP_NON_VPP(hardware);
 		for (i = 0; i < LLDP_MED_APPTYPE_LAST; i++) {
 			if (hardware->h_lport.p_med_policy[i].type != i + 1) continue;
-			index[0] = hardware->h_ifindex;
+			index[0] = SNMP_IFINDEX(hardware);
 			index[1] = i + 1;
 			if (header_index_add(index, 2,
 				&hardware->h_lport.p_med_policy[i]))
@@ -184,10 +198,11 @@ header_pmedindexed_location_table(struct variable *vp, oid *name, size_t *length
 	if (!header_index_init(vp, name, length, exact, var_len, write_method))
 		return NULL;
 	TAILQ_FOREACH (hardware, &scfg->g_hardware, h_entries) {
+		SNMP_SKIP_NON_VPP(hardware);
 		for (i = 0; i < LLDP_MED_LOCFORMAT_LAST; i++) {
 			if (hardware->h_lport.p_med_location[i].format != i + 1)
 				continue;
-			index[0] = hardware->h_ifindex;
+			index[0] = SNMP_IFINDEX(hardware);
 			index[1] = i + 2;
 			if (header_index_add(index, 2,
 				&hardware->h_lport.p_med_location[i]))
@@ -209,13 +224,14 @@ header_tprindexed_table(struct variable *vp, oid *name, size_t *length, int exac
 	if (!header_index_init(vp, name, length, exact, var_len, write_method))
 		return NULL;
 	TAILQ_FOREACH (hardware, &scfg->g_hardware, h_entries) {
+		SNMP_SKIP_NON_VPP(hardware);
 		TAILQ_FOREACH (port, &hardware->h_rports, p_entries) {
 			if (SMART_HIDDEN(port)) continue;
 #ifdef ENABLE_LLDPMED
 			if (withmed && !port->p_chassis->c_med_cap_available) continue;
 #endif
 			index[0] = lastchange(port);
-			index[1] = hardware->h_ifindex;
+			index[1] = SNMP_IFINDEX(hardware);
 			index[2] = port->p_chassis->c_index;
 			if (header_index_add(index, 3, port)) return port;
 		}
@@ -267,12 +283,13 @@ header_tpripindexed_table(struct variable *vp, oid *name, size_t *length, int ex
 	if (!header_index_init(vp, name, length, exact, var_len, write_method))
 		return NULL;
 	TAILQ_FOREACH (hardware, &scfg->g_hardware, h_entries) {
+		SNMP_SKIP_NON_VPP(hardware);
 		TAILQ_FOREACH (port, &hardware->h_rports, p_entries) {
 			if (SMART_HIDDEN(port)) continue;
 			TAILQ_FOREACH (mgmt, &port->p_chassis->c_mgmt, m_entries) {
 				int i;
 				index[0] = lastchange(port);
-				index[1] = hardware->h_ifindex;
+				index[1] = SNMP_IFINDEX(hardware);
 				index[2] = port->p_chassis->c_index;
 				switch (mgmt->m_family) {
 				case LLDPD_AF_IPV4:
@@ -310,12 +327,13 @@ header_tprcustomindexed_table(struct variable *vp, oid *name, size_t *length, in
 	if (!header_index_init(vp, name, length, exact, var_len, write_method))
 		return NULL;
 	TAILQ_FOREACH (hardware, &scfg->g_hardware, h_entries) {
+		SNMP_SKIP_NON_VPP(hardware);
 		TAILQ_FOREACH (port, &hardware->h_rports, p_entries) {
 			if (SMART_HIDDEN(port)) continue;
 			idx = 1;
 			TAILQ_FOREACH (custom, &port->p_custom_list, next) {
 				index[0] = lastchange(port);
-				index[1] = hardware->h_ifindex;
+				index[1] = SNMP_IFINDEX(hardware);
 				index[2] = port->p_chassis->c_index;
 				index[3] = custom->oui[0];
 				index[4] = custom->oui[1];
@@ -345,6 +363,7 @@ header_tprmedindexed_table(struct variable *vp, oid *name, size_t *length, int e
 	if (!header_index_init(vp, name, length, exact, var_len, write_method))
 		return NULL;
 	TAILQ_FOREACH (hardware, &scfg->g_hardware, h_entries) {
+		SNMP_SKIP_NON_VPP(hardware);
 		TAILQ_FOREACH (port, &hardware->h_rports, p_entries) {
 			if (SMART_HIDDEN(port)) continue;
 			if (!port->p_chassis->c_med_cap_available) continue;
@@ -354,7 +373,7 @@ header_tprmedindexed_table(struct variable *vp, oid *name, size_t *length, int e
 					if (port->p_med_policy[j].type != j + 1)
 						continue;
 					index[0] = lastchange(port);
-					index[1] = hardware->h_ifindex;
+					index[1] = SNMP_IFINDEX(hardware);
 					index[2] = port->p_chassis->c_index;
 					index[3] = j + 1;
 					if (header_index_add(index, 4,
@@ -367,7 +386,7 @@ header_tprmedindexed_table(struct variable *vp, oid *name, size_t *length, int e
 					if (port->p_med_location[j].format != j + 1)
 						continue;
 					index[0] = lastchange(port);
-					index[1] = hardware->h_ifindex;
+					index[1] = SNMP_IFINDEX(hardware);
 					index[2] = port->p_chassis->c_index;
 					index[3] = j + 2;
 					if (header_index_add(index, 4,
@@ -393,8 +412,9 @@ header_pvindexed_table(struct variable *vp, oid *name, size_t *length, int exact
 	if (!header_index_init(vp, name, length, exact, var_len, write_method))
 		return NULL;
 	TAILQ_FOREACH (hardware, &scfg->g_hardware, h_entries) {
+		SNMP_SKIP_NON_VPP(hardware);
 		TAILQ_FOREACH (vlan, &hardware->h_lport.p_vlans, v_entries) {
-			oid index[2] = { hardware->h_ifindex, vlan->v_vid };
+			oid index[2] = { SNMP_IFINDEX(hardware), vlan->v_vid };
 			if (header_index_add(index, 2, vlan)) return vlan;
 		}
 	}
@@ -412,10 +432,11 @@ header_tprvindexed_table(struct variable *vp, oid *name, size_t *length, int exa
 	if (!header_index_init(vp, name, length, exact, var_len, write_method))
 		return NULL;
 	TAILQ_FOREACH (hardware, &scfg->g_hardware, h_entries) {
+		SNMP_SKIP_NON_VPP(hardware);
 		TAILQ_FOREACH (port, &hardware->h_rports, p_entries) {
 			if (SMART_HIDDEN(port)) continue;
 			TAILQ_FOREACH (vlan, &port->p_vlans, v_entries) {
-				oid index[4] = { lastchange(port), hardware->h_ifindex,
+				oid index[4] = { lastchange(port), SNMP_IFINDEX(hardware),
 					port->p_chassis->c_index, vlan->v_vid };
 				if (header_index_add(index, 4, vlan)) return vlan;
 			}
@@ -434,8 +455,9 @@ header_pppvidindexed_table(struct variable *vp, oid *name, size_t *length, int e
 	if (!header_index_init(vp, name, length, exact, var_len, write_method))
 		return NULL;
 	TAILQ_FOREACH (hardware, &scfg->g_hardware, h_entries) {
+		SNMP_SKIP_NON_VPP(hardware);
 		TAILQ_FOREACH (ppvid, &hardware->h_lport.p_ppvids, p_entries) {
-			oid index[2] = { hardware->h_ifindex, ppvid->p_ppvid };
+			oid index[2] = { SNMP_IFINDEX(hardware), ppvid->p_ppvid };
 			if (header_index_add(index, 2, ppvid)) return ppvid;
 		}
 	}
@@ -453,10 +475,11 @@ header_tprppvidindexed_table(struct variable *vp, oid *name, size_t *length, int
 	if (!header_index_init(vp, name, length, exact, var_len, write_method))
 		return NULL;
 	TAILQ_FOREACH (hardware, &scfg->g_hardware, h_entries) {
+		SNMP_SKIP_NON_VPP(hardware);
 		TAILQ_FOREACH (port, &hardware->h_rports, p_entries) {
 			if (SMART_HIDDEN(port)) continue;
 			TAILQ_FOREACH (ppvid, &port->p_ppvids, p_entries) {
-				oid index[4] = { lastchange(port), hardware->h_ifindex,
+				oid index[4] = { lastchange(port), SNMP_IFINDEX(hardware),
 					port->p_chassis->c_index, ppvid->p_ppvid };
 				if (header_index_add(index, 4, ppvid)) return ppvid;
 			}
@@ -475,8 +498,9 @@ header_ppiindexed_table(struct variable *vp, oid *name, size_t *length, int exac
 	if (!header_index_init(vp, name, length, exact, var_len, write_method))
 		return NULL;
 	TAILQ_FOREACH (hardware, &scfg->g_hardware, h_entries) {
+		SNMP_SKIP_NON_VPP(hardware);
 		TAILQ_FOREACH (pi, &hardware->h_lport.p_pids, p_entries) {
-			oid index[2] = { hardware->h_ifindex,
+			oid index[2] = { SNMP_IFINDEX(hardware),
 				frame_checksum((const u_char *)pi->p_pi, pi->p_pi_len,
 				    0) };
 			if (header_index_add(index, 2, pi)) return pi;
@@ -496,10 +520,11 @@ header_tprpiindexed_table(struct variable *vp, oid *name, size_t *length, int ex
 	if (!header_index_init(vp, name, length, exact, var_len, write_method))
 		return NULL;
 	TAILQ_FOREACH (hardware, &scfg->g_hardware, h_entries) {
+		SNMP_SKIP_NON_VPP(hardware);
 		TAILQ_FOREACH (port, &hardware->h_rports, p_entries) {
 			if (SMART_HIDDEN(port)) continue;
 			TAILQ_FOREACH (pi, &port->p_pids, p_entries) {
-				oid index[4] = { lastchange(port), hardware->h_ifindex,
+				oid index[4] = { lastchange(port), SNMP_IFINDEX(hardware),
 					port->p_chassis->c_index,
 					frame_checksum((const u_char *)pi->p_pi,
 					    pi->p_pi_len, 0) };
@@ -639,6 +664,7 @@ agent_h_scalars(struct variable *vp, oid *name, size_t *length, int exact,
 	case LLDP_SNMP_LASTUPDATE:
 		long_ret = 0;
 		TAILQ_FOREACH (hardware, &scfg->g_hardware, h_entries) {
+		SNMP_SKIP_NON_VPP(hardware);
 			/* Check if the last removal of a remote port on this local port
 			 * was the last change. */
 			if (hardware->h_lport.p_lastremove > long_ret)
@@ -788,6 +814,7 @@ agent_h_local_med_power(struct variable *vp, oid *name, size_t *length, int exac
 	   do our best. For device type, we decide on the number of
 	   PD/PSE ports. */
 	TAILQ_FOREACH (hardware, &scfg->g_hardware, h_entries) {
+		SNMP_SKIP_NON_VPP(hardware);
 		if (hardware->h_lport.p_med_power.devicetype == LLDP_MED_POW_TYPE_PSE) {
 			pse++;
 			if (pse == 1) /* Take this port as a reference */
@@ -1775,13 +1802,13 @@ agent_notify(struct lldpd_hardware *hardware, int type, struct lldpd_port *rport
 	unsigned long ageouts = 0;
 
 	/* We also add some extra. Easy ones. */
-	oid locport_oid[] = { LLDP_OID, 1, 3, 7, 1, 4, hardware->h_ifindex };
+	oid locport_oid[] = { LLDP_OID, 1, 3, 7, 1, 4, SNMP_IFINDEX(hardware) };
 	size_t locport_oid_len = OID_LENGTH(locport_oid);
 	oid sysname_oid[] = { LLDP_OID, 1, 4, 1, 1, 9, lastchange(rport),
-		hardware->h_ifindex, rport->p_chassis->c_index };
+		SNMP_IFINDEX(hardware), rport->p_chassis->c_index };
 	size_t sysname_oid_len = OID_LENGTH(sysname_oid);
 	oid portdescr_oid[] = { LLDP_OID, 1, 4, 1, 1, 8, lastchange(rport),
-		hardware->h_ifindex, rport->p_chassis->c_index };
+		SNMP_IFINDEX(hardware), rport->p_chassis->c_index };
 	size_t portdescr_oid_len = OID_LENGTH(portdescr_oid);
 
 	netsnmp_variable_list *notification_vars = NULL;

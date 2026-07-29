@@ -1172,10 +1172,19 @@ interfaces_update(struct lldpd *cfg)
 		iflinux_macphy(cfg, hardware);
 		interfaces_helper_promisc(cfg, hardware);
 	}
+
+#ifdef USE_VPP
+	/* Override port metadata with VPP dataplane interface identity
+	 * for interfaces managed by VPP's LCP plugin. */
+	vpp_interfaces_update(cfg);
+#endif
 }
 
 void
 interfaces_cleanup(struct lldpd *cfg)
 {
+#ifdef USE_VPP
+	vpp_interfaces_cleanup(cfg);
+#endif
 	netlink_cleanup(cfg);
 }

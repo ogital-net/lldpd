@@ -119,6 +119,13 @@ liblldpd_la_CFLAGS  += @libseccomp_CFLAGS@
 liblldpd_la_LIBADD  += @libseccomp_LIBS@
 endif
 
+# Add VPP interface support if needed
+if USE_VPP
+liblldpd_la_SOURCES += interfaces-vpp.c
+liblldpd_la_CFLAGS  += @VAPI_CFLAGS@
+liblldpd_la_LIBADD  += @VAPI_LIBS@
+endif
+
 # Add SNMP support if needed
 if USE_SNMP
 noinst_LTLIBRARIES       += liblldpd-snmp.la

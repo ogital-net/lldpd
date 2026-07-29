@@ -300,6 +300,15 @@ AS_IF([test x"$with_readline" != x"no"], [
    ax_cv_lib_readline="no"
 ])
 
+# VPP
+AC_ARG_WITH([vpp],
+  AS_HELP_STRING(
+    [--with-vpp],
+    [Enable VPP interface support via VAPI @<:@default=no@:>@]),
+  [],
+  [with_vpp=no])
+lldp_CHECK_VPP
+
 # SNMP
 AC_ARG_WITH([snmp],
   AS_HELP_STRING(
@@ -424,6 +433,7 @@ AC_SUBST([LLDP_LDFLAGS])
 AC_SUBST([LLDP_BIN_LDFLAGS])
 AM_CONDITIONAL([ENABLE_FUZZ_DECODE], [test x"$fuzzer" != x])
 AM_CONDITIONAL([HAVE_CHECK], [test x"$have_check" = x"yes"])
+AM_CONDITIONAL([USE_VPP], [test x"$with_vpp" = x"yes"])
 AM_CONDITIONAL([USE_SNMP], [test x"$with_snmp" = x"yes"])
 AM_CONDITIONAL([USE_XML], [test x"$with_xml" = x"yes"])
 AM_CONDITIONAL([USE_SECCOMP], [test x"$with_seccomp" = x"yes"])
@@ -452,6 +462,7 @@ cat <<EOF
   Readline.......: ${ax_cv_lib_readline}
 
  Optional features:
+  VPP support....: ${with_vpp-no}
   SNMP support...: ${with_snmp-no}
   CDP............: $enable_cdp
   FDP............: $enable_fdp

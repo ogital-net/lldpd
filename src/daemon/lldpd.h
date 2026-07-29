@@ -363,6 +363,12 @@ void interfaces_setup_multicast(struct lldpd *, const char *, int);
 int interfaces_routing_enabled(struct lldpd *);
 void interfaces_cleanup(struct lldpd *);
 
+#ifdef USE_VPP
+/* interfaces-vpp.c */
+void vpp_interfaces_update(struct lldpd *);
+void vpp_interfaces_cleanup(struct lldpd *);
+#endif
+
 #ifdef HOST_OS_LINUX
 /* netlink.c */
 struct interfaces_device_list *netlink_get_interfaces(struct lldpd *);

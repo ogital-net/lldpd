@@ -473,6 +473,9 @@ struct lldpd_hardware {
 	int h_flags_previous; /* Cached flags from previous refresh cycle. */
 	int h_ifindex;		 /* Interface index, used by SNMP */
 	int h_ifindex_changed;	 /* Interface index has changed */
+#ifdef USE_VPP
+	int h_vpp_ifindex;	 /* VPP sw_if_index (0 = not VPP-managed) */
+#endif
 	char h_ifname[IFNAMSIZ]; /* Should be unique */
 	char *h_ifalias;         /* Interface alias (may be NULL) */
 	u_int8_t h_lladdr[ETHER_ADDR_LEN];
